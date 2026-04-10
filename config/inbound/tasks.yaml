@@ -1,0 +1,33 @@
+qualifying_inbound:
+  description: >
+    Analyser l'email entrant recu via webhook Mailgun.
+    Expediteur : {sender_email}, Sujet : {subject}, Corps : {body}.
+    Classifier le message parmi : prospect_nouveau, prospect_relance,
+    client_brief, client_question, hors_cible.
+    Si prospect_nouveau ou prospect_relance : envoyer un email de reponse
+    posant les 7 questions du brief (activite, cible client, probleme
+    resolu, ton souhaite, couleurs, exemples de sites, URL site actuel).
+    Si client_brief : extraire et structurer les reponses en JSON.
+    Si hors_cible : repondre poliment et clore.
+    Mettre a jour le statut lead en SQLite.
+  expected_output: >
+    Classification stockee en SQLite. Email de reponse envoye si
+    necessaire. Brief JSON structure si reponses completes recues.
+    Statut lead mis a jour.
+  agent: qualifier
+
+generating_quote:
+  description: >
+    A partir du brief JSON valide et de l'offre identifiee
+    (Sprint Page 490 euros HT ou Scan SEO 290 euros HT), generer un devis
+    Zoho Invoice avec les informations client extraites du brief.
+    Creer un lien de paiement Stripe correspondant au montant HT.
+    Rediger un email commercial synthetique presentant le devis,
+    le delai de livraison et le lien de paiement.
+    Marquer le lead devis_envoye en SQLite.
+    Ne pas negocier le prix.
+    ATTENTION : attendre la validation humaine avant envoi effectif.
+  expected_output: >
+    Devis Zoho cree et numerote. Lien Stripe genere. Email redige
+    en attente de validation humaine. Statut mis a jour en SQLite.
+  agent: qualifier

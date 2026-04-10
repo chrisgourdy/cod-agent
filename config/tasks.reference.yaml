@@ -1,0 +1,173 @@
+# config/tasks.yaml
+
+# ─── PROSPECTION CREW ───────────────────────────────────────────
+
+sourcing_leads:
+  description: >
+    Identifier 20 PME françaises réalisant entre 400k et 5M€ de CA
+    annuel estimé, n'ayant pas de site web professionnel ou ayant
+    un site non responsive / score PageSpeed inférieur à 50.
+    Sources : Pages Jaunes (recherche par secteur et localisation),
+    Google Maps (entreprises locales avec fiche incomplète ou sans site).
+    Secteurs prioritaires : BTP, artisanat qualifié, services aux
+    entreprises, commerce de proximité premium, professions libérales.
+    Pour chaque prospect : vérifier que le site est absent ou obsolète
+    via check_website, valider l'email professionnel, exclure tout
+    prospect déjà présent dans le pipeline SQLite.
+    Stocker chaque lead qualifié en base avec statut "nouveau".
+  expected_output: >
+    Liste de 20 leads structurés en JSON dans SQLite :
+    {nom, email, secteur, url_site, score_pagespeed, source, statut}
+  agent: prospector
+
+writing_cold_emails:
+  description: >
+    Pour chaque lead au statut "nouveau" dans le pipeline SQLite,
+    rédiger un cold email personnalisé en français. Structure :
+    accroche référençant un élément spécifique du prospect
+    (secteur, problème identifié sur son site), problème formulé
+    en une phrase, solution proposée (Sprint Page ou Scan SEO
+    selon le profil), CTA unique vers une réponse par email.
+    Volume : 5 emails par session maximum. Inclure lien
+    de désinscription. Mettre le statut lead à "contacté".
+  expected_output: >
+    5 emails rédigés et envoyés via Mailgun depuis agent@codstud.io.
+    Statuts mis à jour en SQLite. Log d'envoi horodaté.
+  agent: copywriter
+  context:
+    - sourcing_leads
+
+# ─── INBOUND CREW ────────────────────────────────────────────────
+
+qualifying_inbound:
+  description: >
+    Analyser l'email entrant reçu via webhook Mailgun. Classifier
+    le message parmi : prospect_nouveau, prospect_relance,
+    client_brief, client_question, hors_cible. Si prospect_nouveau
+    ou prospect_relance : envoyer un email de réponse posant les
+    7 questions du brief (activité, cible client, problème résolu,
+    ton souhaité, couleurs, exemples de sites, URL site actuel).
+    Si client_brief : extraire et structurer les réponses en JSON.
+    Si hors_cible : répondre poliment et clore.
+  expected_output: >
+    Classification stockée en SQLite. Email de réponse envoyé
+    si nécessaire. Brief JSON structuré si réponses complètes
+    reçues. Statut lead mis à jour.
+  agent: qualifier
+
+generating_quote:
+  description: >
+    À partir du brief JSON validé et de l'offre identifiée
+    (Sprint Page 490€ HT ou Scan SEO 290€ HT), générer un devis
+    Zoho Invoice avec les informations client extraites du brief.
+    Créer un lien de paiement Stripe correspondant au montant HT.
+    Rédiger un email commercial synthétique présentant le devis,
+    le délai de livraison et le lien de paiement. Marquer le lead
+    "devis_envoyé" en SQLite. Ne pas négocier le prix.
+  expected_output: >
+    Devis Zoho créé et numéroté. Lien Stripe généré. Email envoyé
+    via Mailgun. Statut mis à jour en SQLite. En attente de
+    validation humaine avant envoi effectif.
+  agent: qualifier
+  context:
+    - qualifying_inbound
+  human_input: true
+
+# ─── PRODUCTION CREW ─────────────────────────────────────────────
+
+producing_sprint_page:
+  description: >
+    À partir du brief JSON client, produire une landing page
+    one-pager complète. Étapes :
+    1. Envoyer le brief à Gemini 2.5 Flash pour générer le copy
+    structuré par section : hero, accroche, problème, solution,
+    preuve sociale (générique si absente du brief), CTA, contact.
+    2. Envoyer le copy structuré + brief visuel à Claude Sonnet
+    pour générer le fichier index.html complet : HTML sémantique,
+    CSS embarqué, responsive mobile-first, formulaire Netlify Forms,
+    Google Font via CDN.
+    3. Déployer index.html sur Netlify via API REST.
+    4. Générer archive ZIP : index.html + README.txt de déploiement.
+    5. Stocker ZIP sur VPS, récupérer URL Netlify preview.
+  expected_output: >
+    URL Netlify preview valide. Archive ZIP disponible sur le VPS.
+    Chemin du ZIP et URL stockés en SQLite liés à la commande client.
+  agent: producer
+  condition: "offre == 'sprint_page'"
+
+producing_scan_seo:
+  description: >
+    À partir de l'URL client, conduire l'audit SEO complet. Étapes :
+    1. Crawler le site avec BeautifulSoup : balises title/meta/H1-H6,
+    liens cassés, structure URLs, sitemap, robots.txt.
+    2. Récupérer les Core Web Vitals via PageSpeed Insights API
+    (score mobile + desktop, LCP, FID, CLS).
+    3. Identifier 10 mots-clés pertinents via DataForSEO API
+    et récupérer les positions actuelles + volumes de recherche.
+    4. Envoyer toutes les données brutes à Claude Sonnet pour
+    générer : score global 0-100, résumé exécutif 3 lignes,
+    15 recommandations priorisées (fort/moyen/faible) en langage
+    non-technique avec action corrective par point.
+    5. Générer le rapport HTML via template Jinja2.
+    6. Convertir en PDF via Gotenberg.
+  expected_output: >
+    Fichier PDF du rapport stocké sur le VPS. Chemin stocké
+    en SQLite lié à la commande client. Score global et résumé
+    exécutif disponibles pour l'email de livraison.
+  agent: producer
+  condition: "offre == 'scan_seo'"
+
+delivering_order:
+  description: >
+    Livrer le livrable produit au client. Étapes :
+    1. Rédiger un email de livraison professionnel incluant :
+    URL Netlify preview (Sprint Page) ou résumé exécutif (Scan SEO),
+    instructions de déploiement synthétiques (Sprint Page),
+    confirmation du délai tenu.
+    2. Joindre le ZIP (Sprint Page) ou le PDF (Scan SEO).
+    3. Émettre la facture Zoho et la marquer comme envoyée.
+    4. Envoyer l'email via Mailgun.
+    5. Programmer une tâche de suivi J+7 en SQLite.
+    6. Mettre le statut commande à "livré" en base.
+  expected_output: >
+    Email de livraison envoyé avec pièce jointe. Facture Zoho émise.
+    Tâche de suivi J+7 enregistrée en SQLite. Statut "livré".
+  agent: delivery_agent
+  context:
+    - producing_sprint_page
+    - producing_scan_seo
+
+following_up:
+  description: >
+    Identifier toutes les commandes au statut "livré" dont la date
+    de livraison est supérieure à 7 jours et sans suivi envoyé.
+    Pour chaque commande : rédiger un email de satisfaction sobre
+    (une question unique : le livrable répond-il à votre besoin ?)
+    suivi d'une proposition d'upsell contextuelle — maintenance
+    mensuelle pour Sprint Page, implémentation des corrections
+    pour Scan SEO. Envoyer et marquer "suivi_envoyé" en SQLite.
+  expected_output: >
+    Emails de suivi envoyés. Statuts mis à jour en SQLite.
+    Réponses éventuelles traitées par InboundCrew.
+  agent: delivery_agent
+
+# ─── PILOTAGE CREW ───────────────────────────────────────────────
+
+generating_daily_report:
+  description: >
+    Lire les données Stripe et SQLite pour calculer les indicateurs
+    du jour et du mois en cours : CA encaissé J et M, nombre de
+    ventes par offre, marge nette estimée (CA moins coûts API
+    fixes : 0,15€ Sprint Page, 0,50€ Scan SEO), pipeline actif
+    (leads contactés, devis envoyés, en attente de paiement),
+    taux de conversion prospection → devis → vente.
+    Identifier toute anomalie : marge sous 80%, pipeline vide,
+    aucune vente depuis 7 jours. Formuler une recommandation
+    d'ajustement si nécessaire (augmenter volume prospection,
+    relancer les devis non payés, etc.).
+    Générer un email digest synthétique et l'envoyer.
+  expected_output: >
+    Email digest envoyé à l'adresse de supervision avec :
+    tableau KPI du jour, alerte si anomalie, recommandation
+    actionnable. Données sauvegardées en SQLite pour historique.
+  agent: controller

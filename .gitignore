@@ -1,0 +1,11 @@
+logs/*.csv
+db/pipeline.db
+.DS_Store
+.env
+.env.*
+db/*.sqlite
+__pycache__/
+*.py[cod]
+*.pyo
+.vscode/
+.idea/.venv/

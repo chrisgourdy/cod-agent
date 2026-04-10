@@ -1,0 +1,20 @@
+generating_daily_report:
+  description: >
+    Aujourd'hui nous sommes le {date_today}.
+    Contexte : voici les recommandations formulées lors du dernier rapport :
+    {recommandations_precedentes}
+    En tenant compte de ce contexte, lire les données Stripe et SQLite
+    pour calculer les indicateurs du jour et du mois en cours :
+    CA encaissé aujourd'hui et ce mois, nombre de ventes par offre,
+    marge nette estimée, pipeline actif (leads contactés, devis envoyés,
+    en attente de paiement), taux de conversion prospection vers devis
+    vers vente. Identifier toute anomalie : marge sous 80 pourcent,
+    pipeline vide, aucune vente depuis 7 jours.
+    Formuler des recommandations actionnables en tenant compte de
+    l'historique et de ce qui a été fait ou non depuis le dernier rapport.
+    Générer un email digest synthétique et l'envoyer à {supervision_email}.
+  expected_output: >
+    Email digest envoyé avec tableau KPI du jour, comparaison avec
+    les recommandations précédentes, alerte si anomalie,
+    recommandation actionnable. Données sauvegardées en SQLite.
+  agent: controller

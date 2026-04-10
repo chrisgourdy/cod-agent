@@ -1,0 +1,32 @@
+sourcing_leads:
+  description: >
+    Aujourd'hui nous sommes le {date_today}.
+    Identifier 20 PME francaises realisant entre 400k et 5M euros de CA
+    annuel estime, n'ayant pas de site web professionnel ou ayant
+    un site non responsive / score PageSpeed inferieur a 50.
+    Sources : Pages Jaunes, Google Maps.
+    Secteurs prioritaires : BTP, artisanat qualifie, services aux
+    entreprises, commerce de proximite premium, professions liberales.
+    Pour chaque prospect : verifier que le site est absent ou obsolete
+    via check_website, valider l'email professionnel, exclure tout
+    prospect deja present dans le pipeline SQLite.
+    Stocker chaque lead qualifie en base avec statut nouveau.
+  expected_output: >
+    Liste de 20 leads structures stockes en SQLite :
+    nom, email, secteur, url_site, score_pagespeed, source, statut nouveau.
+  agent: prospector
+
+writing_cold_emails:
+  description: >
+    Pour chaque lead au statut nouveau dans le pipeline SQLite,
+    rediger un cold email personnalise en francais. Structure :
+    accroche referençant un element specifique du prospect,
+    probleme formule en une phrase, solution proposee
+    (Sprint Page ou Scan SEO selon le profil),
+    CTA unique vers une reponse par email. Volume : 5 emails maximum
+    par session. Inclure lien de desinscription. Mettre le statut
+    lead a contacte apres envoi.
+  expected_output: >
+    5 emails rediges et envoyes via Mailgun depuis agent@codstud.io.
+    Statuts mis a jour en SQLite. Log d'envoi horodate.
+  agent: copywriter
